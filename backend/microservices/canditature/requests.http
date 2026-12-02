@@ -1,0 +1,82 @@
+### Atelier Communication synchrone : scénarios de test (IntelliJ HTTP Client / VS Code REST Client)
+### Ordre : MySQL (job) -> Eureka -> candidat et job -> candidature. Attendre ~30 s que CANDIDAT et JOB soient dans Eureka.
+
+### 0. Préparation : créer le candidat n°1 dans candidat (H2 en mémoire, vide au démarrage)
+POST http://localhost:8081/mic1/candidates
+Content-Type: application/json
+
+{
+  "firstname": "Badia",
+  "lastname": "Abouhdid",
+  "email": "badia@example.com",
+  "address": { "street": "Avenue Habib Bourguiba", "houseNumber": "12B", "zipCode": "1001" }
+}
+
+### Démonstration guidée : candidature -> CANDIDAT via OpenFeign
+GET http://localhost:8085/mic3/candidature/candidat/1
+
+### Même principe vers JOB
+GET http://localhost:8085/mic3/candidature/job/1
+
+### Test 1 : postuler avec un candidat et un job existants -> 201 Created
+POST http://localhost:8085/mic3/candidature/applications
+Content-Type: application/json
+
+{ "candidateId": 1, "jobId": 1, "motivation": "Profil Java / Spring Boot" }
+
+### Test 2 : postuler une deuxième fois au même job -> 409 Conflict
+POST http://localhost:8085/mic3/candidature/applications
+Content-Type: application/json
+
+{ "candidateId": 1, "jobId": 1, "motivation": "Encore moi" }
+
+### Test 3a : fermer le job 3 sur job
+PATCH http://localhost:8082/api/jobs/3/availability?available=false
+
+### Test 3b : postuler au job fermé -> 409 Conflict
+POST http://localhost:8085/mic3/candidature/applications
+Content-Type: application/json
+
+{ "candidateId": 1, "jobId": 3, "motivation": "Data analyst" }
+
+### Test 4 : candidateId inexistant -> 404 Not Found
+POST http://localhost:8085/mic3/candidature/applications
+Content-Type: application/json
+
+{ "candidateId": 999, "jobId": 2, "motivation": "Qui suis-je ?" }
+
+### Règle 2 : jobId inexistant -> 404 Not Found
+POST http://localhost:8085/mic3/candidature/applications
+Content-Type: application/json
+
+{ "candidateId": 1, "jobId": 999, "motivation": "Job fantôme" }
+
+### Règle 5 : date dans le futur -> 400 Bad Request
+POST http://localhost:8085/mic3/candidature/applications
+Content-Type: application/json
+
+{ "candidateId": 1, "jobId": 2, "motivation": "Demain", "applicationDate": "2099-01-01" }
+
+### Test 5 : arrêter candidat, attendre son retrait d'Eureka, puis postuler -> 503 Service Unavailable
+POST http://localhost:8085/mic3/candidature/applications
+Content-Type: application/json
+
+{ "candidateId": 1, "jobId": 2, "motivation": "Angular" }
+
+### Liste (filtres optionnels)
+GET http://localhost:8085/mic3/candidature/applications?candidateId=1
+
+### Détail enrichi (2 appels Feign)
+GET http://localhost:8085/mic3/candidature/applications/1
+
+### Modifier la motivation ou la date
+PUT http://localhost:8085/mic3/candidature/applications/1
+Content-Type: application/json
+
+{ "motivation": "Motivation mise à jour", "applicationDate": "2026-11-30" }
+
+### Retirer une candidature -> 204
+DELETE http://localhost:8085/mic3/candidature/applications/1
+
+### Via la Gateway (profil dynamic-*) : même API sur le port 8888
+GET http://localhost:8888/mic3/candidature/applications

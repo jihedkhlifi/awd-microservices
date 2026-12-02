@@ -1,9 +1,10 @@
-# AWD – Microservices : Eureka + Observabilité (Spring Boot Actuator) + API Gateway
+# AWD – Microservices : Eureka + Observabilité (Spring Boot Actuator) + API Gateway + Communication synchrone (OpenFeign)
 
 Projet réalisé dans le cadre du module **Architecture Web Distribuée** (2026-2027) :
 - **Atelier 1** : Implémentation d'un serveur de découverte **Eureka**
 - **Atelier 2** : Observabilité avec **Spring Boot Actuator**
 - **Atelier 3** : Mise en place d'une **API Gateway** avec **Spring Cloud Gateway**
+- **Atelier Communication synchrone** : microservice **candidature** qui appelle candidat et job avec **OpenFeign** + Eureka
 
 ## 👥 Équipe
 
@@ -27,7 +28,7 @@ au lieu d'une adresse écrite en dur.
 | api-gateway | Spring Boot 3.5 + Spring Cloud Gateway 2025.0 | **8888** | GATEWAY | `/actuator/gateway/routes`, `/actuator/health` |
 | candidat | Spring Boot 3.2 + H2 | 8081 | CANDIDAT | `/actuator/health`, `/actuator/info`, `/actuator/metrics`, `/actuator/loggers` |
 | job | Spring Boot 3.2 + MySQL | 8082 | JOB | idem (+ composant `db` MySQL) |
-| candidature | Spring Boot 4.0 | 8085 | CANDIDATURE | idem |
+| candidature | Spring Boot 3.2 + OpenFeign + H2 | 8085 | CANDIDATURE | idem |
 | meeting | Node.js / Express + `eureka-js-client` | 8083 | MEETING | `/health`, `/info` |
 | notification | Python / FastAPI + `py-eureka-client` | 8084 | NOTIFICATION | `/health`, `/info` |
 
@@ -40,7 +41,7 @@ backend/
     ├── api-gateway/            point d'entrée unique (port 8888)
     ├── candidat/               Spring Boot + H2
     ├── job/                    Spring Boot + MySQL
-    ├── canditature/            Spring Boot
+    ├── canditature/            Spring Boot + OpenFeign (appelle candidat et job)
     ├── meeting/                Node.js / Express
     └── notification/           Python / FastAPI
 ```
@@ -84,6 +85,50 @@ backend/
    ```
 
 6. **API Gateway** : lancer `GatewayApplication` avec un profil (voir Atelier 3) → http://localhost:8888
+
+---
+
+## 🔗 Atelier Communication synchrone – Eureka + OpenFeign
+
+Détails complets, règles métier, codes d'erreur et réponses aux questions : [`microservices/canditature/README.md`](microservices/canditature/README.md)
+
+`candidature` appelle `candidat` et `job` **par leur nom Eureka**, avec deux clients déclaratifs :
+
+```java
+@FeignClient(name = "CANDIDAT")
+public interface CandidatClient {
+    @GetMapping("/mic1/candidates/{id}")
+    Candidate findById(@PathVariable("id") Long id);
+}
+
+@FeignClient(name = "JOB")
+public interface JobClient {
+    @GetMapping("/api/jobs/{id}")
+    JobDto findById(@PathVariable("id") Long id);
+}
+```
+
+| Méthode | URL | Description |
+|---|---|---|
+| GET | `/mic3/candidature/applications` | Liste (filtres `candidateId`, `jobId`) |
+| GET | `/mic3/candidature/applications/{id}` | Candidature enrichie (2 appels Feign) |
+| POST | `/mic3/candidature/applications` | Postuler (règles 1 à 5) |
+| PUT | `/mic3/candidature/applications/{id}` | Modifier la motivation ou la date |
+| DELETE | `/mic3/candidature/applications/{id}` | Retirer une candidature |
+
+| Test | Résultat attendu |
+|---|---|
+| Postuler avec un candidat et un job existants | 201 Created |
+| Postuler une deuxième fois au même job | 409 Conflict |
+| Fermer le job puis postuler | 409 Conflict |
+| `candidateId` inexistant | 404 Not Found |
+| candidat arrêté et retiré d'Eureka | 503 Service Unavailable |
+
+<!-- Ajouter les captures dans docs/ puis décommenter :
+![Eureka : CANDIDAT, JOB, CANDIDATURE](docs/feign-eureka-dashboard.png)
+![POST 201 Created](docs/feign-post-201.png)
+![POST 409 Conflict](docs/feign-post-409.png)
+-->
 
 ---
 
