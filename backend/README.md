@@ -9,9 +9,7 @@ Projet réalisé dans le cadre du module **Architecture Web Distribuée** (2026-
 | Nom         | Prénom     | Classe |
 |-------------|------------|---|
 | _Khlifi_    | _jihed_    | _Classe_ |
-| _Ayedi_     | _ahmed_    | _Classe_ |
-| _Makhloufi_ | _insaf_    | _Classe_ |
-| _Weslati_   | _ferdaous_ | _Classe_ |
+
 
 ---
 
