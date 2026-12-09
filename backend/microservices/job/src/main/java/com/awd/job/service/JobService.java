@@ -5,7 +5,9 @@ import com.awd.job.dto.JobResponse;
 import com.awd.job.entity.Job;
 import com.awd.job.exception.ResourceNotFoundException;
 import com.awd.job.mapper.JobMapper;
+import com.awd.job.messaging.JobCreatedEvent;
 import com.awd.job.repository.JobRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,10 +19,13 @@ public class JobService {
 
     private final JobRepository jobRepository;
     private final CategoryService categoryService;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public JobService(JobRepository jobRepository, CategoryService categoryService) {
+    public JobService(JobRepository jobRepository, CategoryService categoryService,
+                      ApplicationEventPublisher eventPublisher) {
         this.jobRepository = jobRepository;
         this.categoryService = categoryService;
+        this.eventPublisher = eventPublisher;
     }
 
     /** Lists jobs, optionally filtered by availability and/or category. */
@@ -40,7 +45,13 @@ public class JobService {
     public JobResponse create(JobRequest request) {
         Job job = new Job();
         JobMapper.updateEntity(job, request, categoryService.getCategory(request.categoryId()));
-        return JobMapper.toResponse(jobRepository.save(job));
+        Job saved = jobRepository.save(job);
+
+        // Atelier 4 : annoncer le nouveau job (envoyé à RabbitMQ après le commit, voir JobProducer)
+        eventPublisher.publishEvent(new JobCreatedEvent(saved.getId(), saved.getName(), saved.getDescription(),
+                saved.isAvailable(), saved.getDate(), saved.getCategory().getName()));
+
+        return JobMapper.toResponse(saved);
     }
 
     public JobResponse update(Long id, JobRequest request) {
